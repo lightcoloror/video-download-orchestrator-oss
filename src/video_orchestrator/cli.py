@@ -1379,11 +1379,13 @@ def _execute_manifest(
             hard_timeout_seconds=resolved_hard_timeout,
             idle_timeout_seconds=resolved_idle_timeout,
         )
-        error_info = classify_backend_error(result.stderr) or {}
+        error_info = {} if result.returncode == 0 else (classify_backend_error(result.stderr) or {})
         fallback_decision = backend_fallback_decision(
             url=str(manifest["url"]),
             error_info=error_info,
             remaining_backends=route_backends[index + 1 :],
+            returncode=result.returncode,
+            fallback_used=index > 0,
         )
         attempt_logs.append(
             {

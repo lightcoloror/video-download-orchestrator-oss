@@ -4,10 +4,12 @@ from pathlib import Path
 from typing import Any
 
 from video_orchestrator.backends.ytdlp_defaults import DEFAULT_SUBTITLE_LANGS
+from video_orchestrator.backends.ytdlp_defaults import inject_ffmpeg_location
+from video_orchestrator.runtime.download_environment import discover_ffmpeg_location
 
 
 def build_ytdlp_api_command(url: str, output_dir: Path) -> list[str]:
-    return [
+    command = [
         "python",
         "-m",
         "yt_dlp",
@@ -25,6 +27,7 @@ def build_ytdlp_api_command(url: str, output_dir: Path) -> list[str]:
         output_dir.as_posix(),
         url,
     ]
+    return inject_ffmpeg_location(command, discover_ffmpeg_location())
 
 
 def build_ytdlp_api_metadata_preview() -> dict[str, Any]:

@@ -103,6 +103,7 @@
       "plan_endpoint": "http://127.0.0.1:8921/sniffed-media/plan"
     },
     "execution": {
+      "ffmpeg_location": "",
       "hard_timeout_seconds": 7200,
       "idle_timeout_seconds": 300
     },

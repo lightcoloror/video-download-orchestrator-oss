@@ -10,7 +10,8 @@
   },
   "execution": {
     "hard_timeout_seconds": 7200,
-    "idle_timeout_seconds": 300
+    "idle_timeout_seconds": 300,
+    "ffmpeg_location": ""
   },
   "runtime": {
     "state_dir": ".vdo"

@@ -32,6 +32,7 @@ def write_task_report(base_dir: Path, summary: dict[str, Any]) -> Path:
         "backend_result": summary.get("backend_result") or {},
         "ffprobe": summary.get("ffprobe") or [],
         "archive_files": summary.get("archive_files") or [],
+        "warnings": list(summary.get("warnings") or []),
         "sniffed_media": redact_sniffed_media(summary["sniffed_media"])
         if isinstance(summary.get("sniffed_media"), dict) and summary.get("sniffed_media")
         else {},
@@ -164,6 +165,20 @@ def _render_report(summary: dict[str, Any]) -> str:
                     f"- Duration seconds: {attempt.get('duration_seconds')}",
                     f"- Hard timeout seconds: {attempt.get('hard_timeout_seconds')}",
                     f"- Idle timeout seconds: {attempt.get('idle_timeout_seconds')}",
+                    *(
+                        [
+                            f"- Fallback decision: {attempt['fallback_decision'].get('status')} ({attempt['fallback_decision'].get('reason')})"
+                        ]
+                        if isinstance(attempt.get("fallback_decision"), dict)
+                        else []
+                    ),
+                    *(
+                        [
+                            f"- Global yt-dlp fallback: {attempt['global_ytdlp_fallback'].get('version')} ({attempt['global_ytdlp_fallback'].get('executable')})"
+                        ]
+                        if isinstance(attempt.get("global_ytdlp_fallback"), dict)
+                        else []
+                    ),
                     "",
                 ]
             )
@@ -223,6 +238,13 @@ def _render_report(summary: dict[str, Any]) -> str:
         lines.extend(["## Archive Sidecars", ""])
         for path in archive_files:
             lines.append(f"- {path}")
+        lines.append("")
+
+    warnings = summary.get("warnings") or []
+    if warnings:
+        lines.extend(["## Warnings", ""])
+        for warning in warnings:
+            lines.append(f"- {warning}")
         lines.append("")
 
     lines.extend(

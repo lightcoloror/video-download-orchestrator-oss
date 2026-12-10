@@ -13,6 +13,7 @@ from typing import Any
 
 from video_orchestrator.backends.base import get_backend_adapter
 from video_orchestrator.backends.ytdlp_api import build_ytdlp_api_metadata_preview
+from video_orchestrator.backends.ytdlp_defaults import remove_ffmpeg_location_args
 from video_orchestrator.fallbacks import fallback_plan_for_url
 
 
@@ -94,6 +95,11 @@ def _build_command(
 
 def _append_ytdlp_options(command: list[str], options: Mapping[str, object]) -> list[str]:
     additions: list[str] = []
+    if options.get("external_downloader") == "aria2c":
+        import certifi
+        from video_orchestrator.runtime.download_environment import aria2_ca_arguments
+        additions.extend(["--downloader", "aria2c", "--downloader-args",
+                          aria2_ca_arguments(certifi.where())])
     cookies_from_browser = options.get("cookies_from_browser")
     cookies_path = options.get("cookies")
     if cookies_from_browser:
@@ -105,6 +111,10 @@ def _append_ytdlp_options(command: list[str], options: Mapping[str, object]) -> 
         additions.extend(["--js-runtimes", _join_ytdlp_option_values(js_runtimes)])
     for component in _iter_ytdlp_option_values(options.get("remote_components")):
         additions.extend(["--remote-components", component])
+    ffmpeg_dir = options.get("ffmpeg_location")
+    if ffmpeg_dir:
+        command = remove_ffmpeg_location_args(command)
+        additions.extend(["--ffmpeg-location", str(ffmpeg_dir)])
     if not additions:
         return command
     return [*command[:-1], *additions, command[-1]]

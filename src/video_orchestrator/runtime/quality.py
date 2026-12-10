@@ -16,6 +16,7 @@ try:
 except ImportError:
     filetype = None
 
+from video_orchestrator.runtime.download_environment import resolve_ffprobe_binary
 from video_orchestrator.runtime.media_completeness import downloaded_completeness_check
 from video_orchestrator.runtime.media_completeness import sniffed_completeness_diagnostic
 from video_orchestrator.runtime.redaction import redact_attempts
@@ -52,10 +53,12 @@ def build_quality_review(
     sniffed_media: dict[str, Any] | None = None,
     archive_files: list[Path] | None = None,
     archive_expected: bool = False,
+    warnings: list[str] | None = None,
+    subtitle_degraded: bool = False,
 ) -> dict[str, Any]:
     checks = [
         _output_files_check(output_files),
-        _archive_files_check(archive_files or [], archive_expected=archive_expected),
+        _archive_files_check(archive_files or [], archive_expected=archive_expected, subtitle_degraded=subtitle_degraded),
         _return_code_check(status),
         _extension_check(output_files, expected_extension),
         _output_type_check(output_files, backend_result),
@@ -81,6 +84,7 @@ def build_quality_review(
         "attempts": redact_attempts(attempts or []),
         "sniffed_media": redact_sniffed_media(sniffed_media) if sniffed_media else {},
         "archive_files": [_file_payload(path) for path in archive_files or []],
+        "warnings": list(warnings or []),
         "manual_review_required": True,
         "next_action": "Review output files and checks before accepting the task.",
         "created_at": datetime.now(UTC).isoformat(),
@@ -450,8 +454,34 @@ def discover_archive_files(output_dir: Path) -> list[Path]:
     return sorted(path for path in output_dir.glob("*") if path.is_file() and any(path.name.endswith(suffix) for suffix in suffixes))
 
 
+def is_subtitle_rate_limit_error(stderr: str) -> bool:
+    lowered = str(stderr or "").lower()
+    has_rate_limit = "429" in lowered or "too many requests" in lowered
+    has_subtitle_context = (
+        "unable to download video subtitles" in lowered
+        or "subtitle" in lowered
+        or "timedtext" in lowered
+    )
+    return has_rate_limit and has_subtitle_context
+
+
 def classify_backend_error(stderr: str) -> dict[str, str] | None:
     lowered = stderr.lower()
+    if any(
+        marker in lowered
+        for marker in (
+            "addondisposecallback",
+            "challenge solver failed",
+            "ejs solver",
+            "n challenge solving failed",
+            "signature solving failed",
+        )
+    ):
+        return {
+            "error_type": "youtube_js_solver_unavailable",
+            "error_label": "YouTube JS 解析组件不兼容或不可用",
+            "next_action": "核对 VDO 独立环境的 yt-dlp、yt-dlp-ejs 和 JS runtime；经批准升级后再验证，不要反复读取 Cookie。",
+        }
     if "http error 412" in lowered or "status code 412" in lowered or "412 precondition failed" in lowered:
         return {
             "error_type": "http_precondition_failed",
@@ -488,11 +518,17 @@ def classify_backend_error(stderr: str) -> dict[str, str] | None:
             "error_label": "下载后端命令不存在",
             "next_action": "安装缺失后端，或忽略该可选 fallback。",
         }
+    if is_subtitle_rate_limit_error(stderr):
+        return {
+            "error_type": "subtitle_download_rate_limited",
+            "error_label": "字幕下载触发限流（HTTP 429）",
+            "next_action": "已降级跳过字幕重试主视频下载（--no-write-subs --no-write-auto-subs）。",
+        }
     return None
 
 
 def probe_media_files(output_files: list[Path]) -> list[dict[str, Any]]:
-    ffprobe_path = shutil.which("ffprobe")
+    ffprobe_path = resolve_ffprobe_binary(which_func=shutil.which)
     if not output_files or ffprobe_path is None:
         return []
     return [_probe_media_file(path, ffprobe_path) for path in output_files]
@@ -565,7 +601,20 @@ def _ffprobe_check(ffprobe_results: list[dict[str, Any]], *, output_files_presen
     }
 
 
-def _archive_files_check(archive_files: list[Path], *, archive_expected: bool) -> dict[str, Any]:
+def _archive_files_check(
+    archive_files: list[Path],
+    *,
+    archive_expected: bool,
+    subtitle_degraded: bool = False,
+) -> dict[str, Any]:
+    if subtitle_degraded:
+        return {
+            "name": "archive_sidecars",
+            "status": "warning",
+            "message": "subtitle download was downgraded (--no-write-subs --no-write-auto-subs) after HTTP 429; main media download continued",
+            "subtitle_degraded": True,
+            "files": [_file_payload(path) for path in archive_files],
+        }
     if not archive_files:
         return {
             "name": "archive_sidecars",

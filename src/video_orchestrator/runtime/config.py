@@ -120,6 +120,11 @@ def idle_timeout_seconds() -> int:
     return int(execution_config()["idle_timeout_seconds"])
 
 
+def ffmpeg_location() -> str:
+    value = execution_config().get("ffmpeg_location")
+    return str(value).strip() if value else ""
+
+
 def browser_sniffer_generated_config_path() -> Path:
     return project_asset("integrations/browser-sniffer/orchestrator-config.js")
 
