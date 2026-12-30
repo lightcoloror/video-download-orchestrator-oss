@@ -15,6 +15,28 @@ from video_orchestrator.runtime.task_store import TaskStore
 runner = CliRunner()
 
 
+def test_help_for_group_options_and_required_arguments():
+    for args, marker in [
+        (["--help"], "Local video download orchestrator"),
+        (["task", "--help"], "Task metadata commands"),
+        (["entrypoint-status", "--help"], "--format"),
+        (["route", "--help"], "URL"),
+    ]:
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0, (args, result.exception)
+        assert marker in result.stdout
+
+
+def test_missing_url_is_a_usage_error_before_routing(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("missing argument reached routing")
+
+    monkeypatch.setattr(cli_module, "classify_url", unexpected)
+    result = runner.invoke(app, ["route"])
+    assert result.exit_code == 2, result.exception
+    assert "URL" in result.output
+
+
 def test_route_outputs_json():
     result = runner.invoke(app, ["route", "https://example.com/live/master.m3u8", "--format", "json"])
 

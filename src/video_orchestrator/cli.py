@@ -75,8 +75,59 @@ from video_orchestrator.runtime.wechat_channels_resolve import resolve_wechat_ch
 from video_orchestrator.runtime.wechat_channels_resolve import wechat_channels_defaults
 from video_orchestrator.services import plan_download
 
-app = typer.Typer(help="Local video download orchestrator")
-task_app = typer.Typer(help="Task metadata commands")
+def _cli_type():
+    """Adapt only this CLI when legacy Typer and context-aware Click are paired."""
+    from inspect import signature
+
+    from typer.core import TyperArgument, TyperCommand, TyperGroup
+
+    if "ctx" in signature(TyperArgument.make_metavar).parameters:
+        return typer.Typer
+
+    import click
+
+    if "ctx" not in signature(click.Parameter.make_metavar).parameters:
+        return typer.Typer
+
+    from functools import partial
+
+    def metavar(param, ctx=None):
+        # Typer 0.15's Rich formatter calls without ctx. Click passes ctx for
+        # positional arguments, including when it formats a missing argument.
+        kind = click.Argument if isinstance(param, click.Argument) else click.Option
+        return kind.make_metavar(param, ctx or click.get_current_context(silent=True))
+
+    class Parameters:
+        def get_params(self, ctx):
+            params = super().get_params(ctx)
+            for param in params:
+                # These are per-command instances, including generated help
+                # options. Leave Click, Typer and other applications untouched.
+                param.make_metavar = partial(metavar, param)
+                if param.required and param.default is None and hasattr(click.core, "UNSET"):
+                    param.default = click.core.UNSET
+            return params
+
+    class Group(Parameters, TyperGroup):
+        pass
+
+    class Command(Parameters, TyperCommand):
+        pass
+
+    class App(typer.Typer):
+        def __init__(self, **kwargs):
+            super().__init__(cls=Group, **kwargs)
+
+        def command(self, *args, **kwargs):
+            kwargs.setdefault("cls", Command)
+            return super().command(*args, **kwargs)
+
+    return App
+
+
+_Cli = _cli_type()
+app = _Cli(help="Local video download orchestrator")
+task_app = _Cli(help="Task metadata commands")
 app.add_typer(task_app, name="task")
 
 DEFAULT_DB = Path(".vdo/tasks.sqlite")
