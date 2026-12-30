@@ -65,3 +65,9 @@ See [entry wrappers and process effects](docs/explicit-python-entry-sources.md) 
 ## Operator and page-capture smoke source references
 
 See [complete source and execution limits](docs/operator-page-smoke-source.md). These scripts may start services and write runtime state; syntax and actual smoke execution are unverified.
+
+## About the Author
+
+I’m [Bingcan (Lucas) Huang](https://tuyujia.com.cn/acan/), an insurance broker with a background in Chinese medicine who builds software with AI in his spare time.
+
+You can also browse [my other tools](https://tuyujia.com.cn/acan/tools.html) or read [how I got here](https://tuyujia.com.cn/acan/cv/index.html).
